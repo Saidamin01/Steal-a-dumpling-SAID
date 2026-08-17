@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Операция «Пельмень»: Полная Версия</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', Courier, monospace; }
+    body { background-color: #0b0e14; color: #58a6ff; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 15px; }
+    .screen { background: #111622; border: 2px solid #283347; border-radius: 8px; width: 100%; max-width: 620px; padding: 20px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.9); display: none; }
+    .screen.active { display: block; }
+    .title { text-align: center; font-size: 1.3rem; color: #f0f6fc; text-transform: uppercase; margin-bottom: 15px; border-bottom: 1px solid #283347; padding-bottom: 10px; letter-spacing: 2px; }
+    .lobby-box { background: #0b0e14; border: 1px solid #283347; padding: 20px; border-radius: 6px; margin-bottom: 20px; color: #8b949e; line-height: 1.6; }
+    .lobby-box h3 { color: #f0883e; margin-bottom: 10px; }
+    .canvas-container { position: relative; width: 100%; margin-bottom: 15px; border: 2px solid #283347; border-radius: 6px; overflow: hidden; background: #000; }
+    canvas { display: block; width: 100%; height: 210px; }
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .stat-card { background: #0b0e14; border: 1px solid #283347; padding: 8px 12px; border-radius: 4px; font-size: 0.78rem; }
+    .stat-label { color: #8b949e; display: block; margin-bottom: 4px; }
+    .bar-bg { background: #1c2433; height: 7px; border-radius: 4px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 100%; transition: width 0.1s linear; }
+    .fill-hp { background: #238636; }
+    .fill-alert { background: #f0883e; width: 0%; }
+    .fill-noise { background: #e3b341; width: 0%; }
+    .fill-temp { background: #1f6feb; width: 100%; }
+    .terminal { background: #0b0e14; border: 1px solid #283347; height: 105px; padding: 10px; overflow-y: auto; font-size: 0.8rem; margin-bottom: 15px; border-radius: 4px; color: #8b949e; }
+    .terminal p { margin-bottom: 4px; }
+    .terminal p.info { color: #58a6ff; }
+    .terminal p.warn { color: #e3b341; }
+    .terminal p.danger { color: #f85149; }
+    .controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    button { background: #1c2433; color: #c9d1d9; border: 1px solid #283347; padding: 12px; font-family: inherit; font-size: 0.75rem; font-weight: bold; cursor: pointer; border-radius: 4px; text-transform: uppercase; transition: all 0.2s; }
+    button:hover:not(:disabled) { background: #283347; color: #58a6ff; border-color: #58a6ff; }
+    button:disabled { opacity: 0.3; cursor: not-allowed; }
+    .btn-primary { width: 100%; background: #238636; color: #fff; border-color: #238636; margin-top: 10px; }
+    .btn-restart { grid-column: span 3; background: #da3633; color: #fff; border-color: #da3633; display: none; }
+    .btn-next { grid-column: span 3; background: #238636; color: #fff; border-color: #238636; display: none; }
+    .level-select { display: flex; gap: 10px; margin-bottom: 15px; }
+    .level-btn { flex: 1; padding: 10px; text-align: center; background: #0b0e14; border: 1px solid #283347; border-radius: 4px; cursor: pointer; }
+    .level-btn.selected { border-color: #58a6ff; color: #58a6ff; background: #1c2433; }
+  </style>
+</head>
+<body>
+
+  <div class="screen active" id="screen-lobby">
+    <div class="title">Операция «Пельмень»</div>
+    <div class="lobby-box">
+      <h3>📜 ВЫБЕРИТЕ УРОВЕНЬ:</h3>
+      <div class="level-select">
+        <div class="level-btn selected" onclick="selectLevel(1)" id="lvl-btn-1">Уровень 1<br><small>Кухня</small></div>
+        <div class="level-btn" onclick="selectLevel(2)" id="lvl-btn-2">Уровень 2<br><small>Чердак</small></div>
+        <div class="level-btn" onclick="selectLevel(3)" id="lvl-btn-3">Уровень 3<br><small>Замок</small></div>
+      </div>
+      <p id="lvl-desc"><strong>Уровень 1: Кухня</strong> — Обычный котик Барсик. Много времени на реакцию.</p>
+    </div>
+    <button class="btn-primary" onclick="switchScreen('game')">НАЧАТЬ ИГРУ</button>
+  </div>
+
+  <div class="screen" id="screen-game">
+    <div class="title" id="game-title">Ночная Кухня</div>
+    <div class="canvas-container">
+      <canvas id="gameCanvas" width="580" height="210"></canvas>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <span class="stat-label">ЗДОРОВЬЕ: <span id="txt-hp" style="color:#fff">100%</span></span>
+        <div class="bar-bg"><div class="bar-fill fill-hp" id="bar-hp"></div></div>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">БДИТЕЛЬНОСТЬ: <span id="txt-alert" style="color:#fff">0%</span></span>
+        <div class="bar-bg"><div class="bar-fill fill-alert" id="bar-alert"></div></div>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">УРОВЕНЬ ШУМА: <span id="txt-noise" style="color:#fff">0%</span></span>
+        <div class="bar-bg"><div class="bar-fill fill-noise" id="bar-noise"></div></div>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">ТЕПЛО ПЕЛЬМЕНЯ: <span id="txt-temp" style="color:#fff">100%</span></span>
+        <div class="bar-bg"><div class="bar-fill fill-temp" id="bar-temp"></div></div>
+      </div>
+    </div>
+
+    <div class="terminal" id="terminal"></div>
+
+    <div class="controls">
+      <button onclick="moveHero(-50)">⬅️ Назад</button>
+      <button onclick="moveHero(50)">➡️ Вперед</button>
+      <button onclick="grabDumpling()">🤲 Взять</button>
+      <button onclick="freeze()">🤫 Замереть</button>
+      <button onclick="distract()">💥 Шуметь</button>
+      <button class="btn-next" id="btn-next" onclick="nextLevel()">СЛЕДУЮЩИЙ УРОВЕНЬ ➡️</button>
+      <button class="btn-restart" id="btn-restart" onclick="switchScreen('lobby')">В Главное Меню</button>
+    </div>
+  </div>
+
+<script>
+  let currentLevel = 1;
+  let hp = 100, catAlert = 0, noise = 0, temp = 100;
+  let hasItem = false, gameOver = false, isChasing = false, catReacting = false;
+
+  let heroX = 45;
+  let catX = 460;
+  let catY = 82;
+  let animFrame = 0;
+
+  const levelSettings = {
+    1: { name: "Уровень 1: Ночная Кухня", catSpeed: 1.3, reactionTime: 1000, tempCoolRate: 2.0, catScale: 1, catColor: '#f39c12', bgWall: '#1e272e', bgWood: '#2c3a47', desc: "<strong>Уровень 1: Кухня</strong> — Обычный котик Барсик. Много времени на реакцию." },
+    2: { name: "Уровень 2: Холодный Чердак", catSpeed: 1.7, reactionTime: 600, tempCoolRate: 4.5, catScale: 1.1, catColor: '#7f8c8d', bgWall: '#0f171e', bgWood: '#1b2631', desc: "<strong>Уровень 2: Чердак</strong> — Быстрый дымчатый кот. Из-за сквозняка пельмень остывает МГНОВЕННО!" },
+    3: { name: "Уровень 3: Замок Барона", catSpeed: 2.1, reactionTime: 300, tempCoolRate: 3.0, catScale: 1.35, catColor: '#2c3e50', bgWall: '#1a0f1d', bgWood: '#2d1b33', desc: "<strong>Уровень 3: Замок</strong> — Огромный Мейн-кун! Мгновенная реакция и дикая скорость!" }
+  };
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  function selectLevel(lvl) {
+    currentLevel = lvl;
+    document.querySelectorAll('.level-btn').forEach((b, i) => {
+      b.classList.toggle('selected', i + 1 === lvl);
+    });
+    document.getElementById('lvl-desc').innerHTML = levelSettings[lvl].desc;
+  }
+
+  function switchScreen(s) {
+    document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+    if (s === 'game') {
+      document.getElementById('screen-game').classList.add('active');
+      resetGame();
+    } else {
+      document.getElementById('screen-lobby').classList.add('active');
+    }
+  }
+
+  function log(msg, type = '') {
+    const term = document.getElementById('terminal');
+    const p = document.createElement('p');
+    if (type) p.className = type;
+    p.textContent = `> ${msg}`;
+    term.appendChild(p);
+    term.scrollTop = term.scrollHeight;
+  }
+
+  function moveHero(dir) {
+    if (gameOver) return;
+    heroX = Math.max(40, Math.min(380, heroX + dir));
+    noise = Math.min(100, noise + 12);
+    if (!isChasing && !catReacting && Math.random() < 0.3) {
+      catAlert = Math.min(100, catAlert + 9);
+    }
+
+    if (heroX <= 40 && hasItem) {
+      log(`ВЫ УСПЕЛИ СБЕЖАТЬ В НОРУ! Уровень ${currentLevel} ПРОЙДЕН!`, 'info');
+      endGame(true);
+    }
+  }
+
+  function grabDumpling() {
+    if (gameOver) return;
+    if (Math.abs(heroX - 380) < 40) {
+      hasItem = true;
+      catAlert = 100;
+      triggerCatAwake();
+      log('ВЫ СХВАТИЛИ ПЕЛЬМЕНЬ! БЕГИТЕ!', 'danger');
+    } else {
+      log('Слишком далеко от стола!', 'warn');
+    }
+  }
+
+  function triggerCatAwake() {
+    catReacting = true;
+    let cfg = levelSettings[currentLevel];
+    log(`🐱 Кот замечен! Фора: ${(cfg.reactionTime/1000).toFixed(1)} сек!`, 'warn');
+    setTimeout(() => {
+      if (!gameOver) {
+        catReacting = false;
+        isChasing = true;
+        catY = 140;
+      }
+    }, cfg.reactionTime);
+  }
+
+  function freeze() {
+    if (gameOver) return;
+    noise = Math.max(0, noise - 40);
+    log('Вы замерли. Шум быстро упал.', 'info');
+  }
+
+  function distract() {
+    if (gameOver) return;
+    noise = Math.min(100, noise + 15);
+    catAlert = Math.max(0, catAlert - 25);
+    log('Вы отвлекли кота.', 'info');
+  }
+
+  function drawDomovoy(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = '#c2a05d'; ctx.fillRect(-7, 20, 6, 4); ctx.fillRect(1, 20, 6, 4);
+    ctx.fillStyle = '#b33939'; ctx.fillRect(-8, 3, 16, 18);
+    ctx.fillStyle = '#ffdd99'; ctx.beginPath(); ctx.arc(0, -3, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#dedede'; ctx.beginPath(); ctx.arc(0, 2, 8, 0, Math.PI); ctx.lineTo(0, 14); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e5b882'; ctx.beginPath(); ctx.arc(0, -3, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(-3, -5, 1, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(3, -5, 1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#218c74'; ctx.beginPath(); ctx.moveTo(-9, -7); ctx.lineTo(9, -7); ctx.lineTo(0, -22); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -22, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCat(x, y) {
+    ctx.save();
+    let cfg = levelSettings[currentLevel];
+    ctx.translate(x, y);
+    ctx.scale(cfg.catScale, cfg.catScale);
+
+    let legOffset = isChasing ? Math.sin(animFrame * 0.3) * 6 : 0;
+    ctx.fillStyle = '#d35400'; ctx.fillRect(-15 + legOffset, 12, 5, 8); ctx.fillRect(10 - legOffset, 12, 5, 8);
+    ctx.strokeStyle = cfg.catColor; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(20, 2); ctx.quadraticCurveTo(40, isChasing ? -15 : 10, 32, isChasing ? -25 : -12); ctx.stroke();
+    ctx.fillStyle = cfg.catColor; ctx.beginPath(); ctx.ellipse(0, 2, 24, 15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-6, -11); ctx.lineTo(-6, -2); ctx.moveTo(4, -11); ctx.lineTo(4, -2); ctx.stroke();
+    ctx.fillStyle = cfg.catColor; ctx.beginPath(); ctx.arc(-20, -3, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.moveTo(-28, -10); ctx.lineTo(-32, -23); ctx.lineTo(-20, -14); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-16, -14); ctx.lineTo(-10, -23); ctx.lineTo(-8, -10); ctx.fill();
+
+    if (!isChasing && !catReacting) {
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(-25, -3, 3, 0.1, Math.PI - 0.1); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-18, -3, 3, 0.1, Math.PI - 0.1); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#2ecc71';
+      ctx.beginPath(); ctx.arc(-25, -3, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-18, -3, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#000';
+      ctx.beginPath(); ctx.arc(-25, -3, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-18, -3, 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.fillStyle = '#ffb6c1'; ctx.beginPath(); ctx.arc(-21, 2, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-23, 3); ctx.lineTo(-33, 1); ctx.moveTo(-23, 4); ctx.lineTo(-32, 7);
+    ctx.moveTo(-19, 3); ctx.lineTo(-9, 1); ctx.moveTo(-19, 4); ctx.lineTo(-10, 7);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawDumpling(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = '#4b6584'; ctx.beginPath(); ctx.ellipse(0, 4, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d1d8e0'; ctx.beginPath(); ctx.ellipse(0, 3, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = temp > 20 ? '#f7f1e3' : '#d1ccc0'; ctx.beginPath(); ctx.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ccae62'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#f5cd79'; ctx.beginPath(); ctx.arc(0, -2, 4, Math.PI, 0); ctx.fill();
+    ctx.restore();
+  }
+
+  function render() {
+    animFrame++;
+    let cfg = levelSettings[currentLevel];
+
+    ctx.fillStyle = cfg.bgWall; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = cfg.bgWood;
+    for (let i = 0; i < canvas.width; i += 30) { ctx.fillRect(i, 0, 15, 160); }
+
+    ctx.fillStyle = '#485460'; ctx.fillRect(0, 160, canvas.width, 50);
+    ctx.strokeStyle = '#1e272e'; ctx.lineWidth = 2;
+    for (let y = 160; y < 210; y += 15) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+
+    ctx.fillStyle = '#0f0f0f'; ctx.beginPath(); ctx.arc(40, 160, 22, Math.PI, 0, false); ctx.fill();
+    ctx.strokeStyle = '#d2dae2'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(40, 160, 22, Math.PI, 0, false); ctx.stroke();
+
+    ctx.fillStyle = '#5f27cd'; ctx.fillRect(350, 95, 200, 14);
+    ctx.fillStyle = '#341f97'; ctx.fillRect(350, 105, 200, 4);
+    ctx.fillStyle = '#576574'; ctx.fillRect(370, 109, 16, 51); ctx.fillRect(510, 109, 16, 51);
+
+    drawDomovoy(heroX, 138);
+    drawCat(catX, catY);
+
+    if (!hasItem) { drawDumpling(395, 90); } 
+    else { drawDumpling(heroX + 12, 140); }
+  }
+
+  let lastTime = Date.now();
+
+  function gameLoop() {
+    if (!gameOver) {
+      let now = Date.now();
+      let dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      let cfg = levelSettings[currentLevel];
+
+      if (noise > 0) noise = Math.max(0, noise - dt * 15);
+
+      temp = Math.max(0, temp - dt * cfg.tempCoolRate);
+      if (temp <= 0) { log('Пельмень остыл!', 'danger'); endGame(false); }
+
+      if (noise > 40 && !catReacting && !isChasing) {
+        catAlert = Math.min(100, catAlert + dt * 12);
+      }
+
+      if (catAlert >= 100 && !isChasing && !catReacting) {
+        triggerCatAwake();
+      }
+
+      if (isChasing) {
+        catX -= cfg.catSpeed;
+        if (Math.abs(catX - heroX) < 28) {
+          log('Кот догнал вас!', 'danger');
+          endGame(false);
+        }
+      }
+
+      updateUI();
+      render();
+    }
+    requestAnimationFrame(gameLoop);
+  }
+
+  function updateUI() {
+    let roundedHp = Math.round(hp);
+    let roundedAlert = Math.round(catAlert);
+    let roundedNoise = Math.round(noise);
+    let roundedTemp = Math.round(temp);
+
+    document.getElementById('bar-hp').style.width = `${roundedHp}%`;
+    document.getElementById('bar-alert').style.width = `${roundedAlert}%`;
+    document.getElementById('bar-noise').style.width = `${roundedNoise}%`;
+    document.getElementById('bar-temp').style.width = `${roundedTemp}%`;
+
+    document.getElementById('txt-hp').textContent = `${roundedHp}%`;
+    document.getElementById('txt-alert').textContent = `${roundedAlert}%`;
+    document.getElementById('txt-noise').textContent = `${roundedNoise}%`;
+    document.getElementById('txt-temp').textContent = `${roundedTemp}%`;
+  }
+
+  function endGame(win) {
+    gameOver = true;
+    if (win) {
+      log('🏆 ВЫ ПОБЕДИЛИ В ЭТОМ УРОВНЕ!', 'info');
+      if (currentLevel < 3) {
+        document.getElementById('btn-next').style.display = 'block';
+      } else {
+        log('🎉 ВЫ ПРОШЛИ ВСЮ ИГРУ!', 'info');
+        document.getElementById('btn-restart').style.display = 'block';
+      }
+    } else {
+      log('ПРОИГРЫШ!', 'danger');
+      document.getElementById('btn-restart').style.display = 'block';
+    }
+  }
+
+  function nextLevel() {
+    if (currentLevel < 3) {
+      currentLevel++;
+      selectLevel(currentLevel);
+      resetGame();
+    }
+  }
+
+  function resetGame() {
+    hp = 100; catAlert = 0; noise = 0; temp = 100;
+    hasItem = false; gameOver = false; isChasing = false; catReacting = false;
+    heroX = 45; catX = 460; catY = 82;
+    lastTime = Date.now();
+
+    document.getElementById('game-title').textContent = levelSettings[currentLevel].name;
+    document.getElementById('terminal').innerHTML = '';
+    document.getElementById('btn-restart').style.display = 'none';
+    document.getElementById('btn-next').style.display = 'none';
+
+    log(`Миссия началась: ${levelSettings[currentLevel].name}`, 'info');
+  }
+
+  requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
